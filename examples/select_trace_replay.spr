@@ -1,0 +1,14 @@
+// select_trace_replay.spr — record a select() branch, then replay it.
+//
+// Record:
+//   sprout run -scheduler-trace record:trace.json examples/select_trace_replay.spr
+// Replay:
+//   sprout vm -scheduler-trace replay:trace.json examples/select_trace_replay.spr
+
+let first = channel(1)
+let second = channel(1)
+send(first, "alpha")
+let pick = unwrap(select([first, second]))
+print(pick["index"], pick["value"])
+close(first)
+close(second)

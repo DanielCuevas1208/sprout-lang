@@ -176,9 +176,7 @@ Verify:
 - `go run ./cmd/sprout run examples/channel_ownership.spr`
 - `go run ./cmd/sprout vm examples/channel_ownership.spr`
 
-## Future milestones
-
-### select-trace-replay — planned
+### select-trace-replay — complete
 
 Outcome: Developers can replay channel selection order in one trace file.
 
@@ -190,7 +188,21 @@ Acceptance:
 - Mismatched select traces fail before the program finishes.
 - Interpreter and VM outputs match for replayed selection.
 
-Verify: go test ./test -run TestEnginesAgreeOnSelectTraceReplay
+Evidence:
+
+- `TestReplaySchedulerReplaysSelectIndex` and `TestReplaySchedulerDetectsSelectMismatch` cover trace validation.
+- `TestEnginesAgreeOnSelectTraceReplay` covers interpreter and VM record and replay parity.
+- `TestSelectTraceRecordAndReplay` covers the CLI record and replay path.
+- `examples/select_trace_replay.spr` demonstrates fan-in when one channel is ready.
+
+Verify:
+
+- `go test ./internal/runtime -run 'Select|SchedulerTrace'`
+- `go test ./test -run 'TestEnginesAgreeOnSelectTraceReplay|TestSelectTrace'`
+- `go run ./cmd/sprout run -scheduler-trace record:trace.json examples/select_trace_replay.spr`
+- `go run ./cmd/sprout vm -scheduler-trace replay:trace.json examples/select_trace_replay.spr`
+
+## Future milestones
 
 ### sprout-test-files — planned
 
@@ -205,3 +217,17 @@ Acceptance:
 - The command exits with a non-zero status on failure.
 
 Verify: go test ./test -run TestSproutTestCommand
+
+### module-cache-hints — planned
+
+Outcome: Repeated project builds skip unchanged modules.
+
+Deliverable: Content hashes in build metadata with cache lookup before compile.
+
+Acceptance:
+
+- A two-module project rebuilds only the changed module.
+- Cache hits produce the same bundle bytes as a cold build.
+- The build command reports cache hits in verbose mode.
+
+Verify: go test ./internal/build -run TestBuildCacheSkipsUnchangedModule

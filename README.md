@@ -15,6 +15,7 @@ Version 0.11 adds bounded task waits.
 Version 0.12 adds task isolation rules for spawned closures.
 Version 0.13 adds scheduler trace record and replay.
 Version 0.14 adds channel message ownership rules.
+Version 0.15 adds select branch replay in scheduler traces.
 The interpreter and the VM share one runtime and one standard library.
 Sprout produces friendly diagnostics that point at the exact problem.
 
@@ -35,6 +36,7 @@ The codebase is structured to grow cleanly over time.
 - Task isolation rules that reject mutable captured values.
 - Channel messages that reject mutable values before delivery.
 - Scheduler trace record and replay for deterministic concurrency checks.
+- Select branch indices in scheduler traces for fan-in replay.
 - A `match` expression with wildcard and variable patterns.
 - A bytecode compiler and a stack-based virtual machine.
 - A tree-walking interpreter that shares the runtime with the VM.
@@ -554,6 +556,7 @@ Version 0.11 runs bounded task waits on both engines.
 Version 0.12 enforces task isolation on both engines.
 Version 0.13 replays scheduler action traces on both engines.
 Version 0.14 enforces channel message ownership on both engines.
+Version 0.15 replays select branch indices from scheduler traces.
 
 The `dis` command shows the compiled instructions.
 
@@ -592,6 +595,7 @@ Version 0.11 adds the optional timeout argument to `await`.
 Version 0.12 adds task capture isolation.
 Version 0.13 adds scheduler trace record and replay.
 Version 0.14 rejects mutable channel messages before delivery.
+Version 0.15 records select branch indices in scheduler traces.
 
 ```sprout
 let nums = [1, 2, 3, 4]
@@ -784,9 +788,14 @@ Version 0.14 is complete. It defines channel message ownership.
 Scalars, channels, and tasks remain shareable.
 Both engines report the same result and diagnostic.
 
+Version 0.15 is complete. It extends scheduler traces with select indices.
+Trace version 2 stores `select(n)` actions beside yield and sleep.
+Replay forces the recorded branch without timing luck.
+Both engines match on `examples/select_trace_replay.spr`.
+
 See [ROADMAP.md](ROADMAP.md) for milestone IDs, acceptance criteria, and verification commands.
 
-Version 1.0 remains open for select trace coverage and test-file commands.
+Version 1.0 remains open for test-file commands and build cache hints.
 
 ## Limitations
 
