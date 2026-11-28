@@ -10,7 +10,11 @@ import (
 	"github.com/sprout-lang/sprout/internal/object"
 )
 
-const schedulerTraceVersion = 1
+const (
+	// SchedulerTraceCurrentVersion is the trace format version for new recordings.
+	SchedulerTraceCurrentVersion = 2
+	schedulerTraceMinVersion       = 1
+)
 
 // SchedulerActionKind names one recorded scheduling operation.
 type SchedulerActionKind string
@@ -20,12 +24,15 @@ const (
 	SchedulerActionYield SchedulerActionKind = "yield"
 	// SchedulerActionSleep records a sleep() call.
 	SchedulerActionSleep SchedulerActionKind = "sleep"
+	// SchedulerActionSelect records a select() branch index.
+	SchedulerActionSelect SchedulerActionKind = "select"
 )
 
 // SchedulerAction is one logical scheduling decision.
 type SchedulerAction struct {
 	Kind         SchedulerActionKind `json:"kind"`
 	Milliseconds int64               `json:"milliseconds,omitempty"`
+	Index        int64               `json:"index,omitempty"`
 }
 
 // SchedulerTrace stores the ordered scheduling decisions for one program run.
@@ -129,8 +136,8 @@ func WriteSchedulerTrace(path string, trace SchedulerTrace) error {
 }
 
 func validateSchedulerTrace(trace SchedulerTrace) error {
-	if trace.Version != schedulerTraceVersion {
-		return fmt.Errorf("unsupported trace version %d; want %d", trace.Version, schedulerTraceVersion)
+	if trace.Version < schedulerTraceMinVersion || trace.Version > SchedulerTraceCurrentVersion {
+		return fmt.Errorf("unsupported trace version %d; want %d through %d", trace.Version, schedulerTraceMinVersion, SchedulerTraceCurrentVersion)
 	}
 	if _, err := ParseSchedulerPolicy(string(trace.Policy)); err != nil {
 		return fmt.Errorf("invalid trace policy %q", trace.Policy)
@@ -153,10 +160,27 @@ func validateSchedulerAction(action SchedulerAction) error {
 		if err := validateSleepMilliseconds(action.Milliseconds); err != nil {
 			return err
 		}
+	case SchedulerActionSelect:
+		if action.Milliseconds != 0 {
+			return fmt.Errorf("select action must not set milliseconds")
+		}
+		if action.Index < 0 {
+			return fmt.Errorf("select action index must be >= 0")
+		}
 	default:
 		return fmt.Errorf("unknown action kind %q", action.Kind)
 	}
 	return nil
+}
+
+// SelectTraceRecorder records select() branch choices during trace capture.
+type SelectTraceRecorder interface {
+	RecordSelect(index int)
+}
+
+// SelectTraceReplayer replays select() branch choices from a trace.
+type SelectTraceReplayer interface {
+	ConsumeSelect(channelCount int) (int, error)
 }
 
 // RecordingScheduler wraps a scheduler and records yield() and sleep() calls.
@@ -184,7 +208,7 @@ func (r *RecordingScheduler) Trace() SchedulerTrace {
 		actions = []SchedulerAction{}
 	}
 	return SchedulerTrace{
-		Version: schedulerTraceVersion,
+		Version: SchedulerTraceCurrentVersion,
 		Policy:  r.policy,
 		Actions: actions,
 	}
@@ -213,6 +237,19 @@ func (r *RecordingScheduler) Sleep(ctx *Context, milliseconds int64) error {
 	})
 	r.mu.Unlock()
 	return nil
+}
+
+// RecordSelect appends one select() branch choice.
+func (r *RecordingScheduler) RecordSelect(index int) {
+	if index < 0 {
+		return
+	}
+	r.mu.Lock()
+	r.actions = append(r.actions, SchedulerAction{
+		Kind:  SchedulerActionSelect,
+		Index: int64(index),
+	})
+	r.mu.Unlock()
 }
 
 // ReplayScheduler enforces a recorded trace without wall-clock sleeps.
@@ -270,6 +307,30 @@ func (r *ReplayScheduler) Sleep(ctx *Context, milliseconds int64) error {
 	return nil
 }
 
+// ConsumeSelect returns the next recorded select() index from the trace.
+func (r *ReplayScheduler) ConsumeSelect(channelCount int) (int, error) {
+	if channelCount <= 0 {
+		return -1, fmt.Errorf("scheduler replay: select() expects at least one channel")
+	}
+	kind := SchedulerActionSelect
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	step := r.index + 1
+	if r.index >= len(r.trace.Actions) {
+		return -1, fmt.Errorf("scheduler replay: trace ended at step %d but program issued %s", step, describeSchedulerAction(kind, 0, -1))
+	}
+	want := r.trace.Actions[r.index]
+	r.index++
+	if want.Kind != kind {
+		return -1, fmt.Errorf("scheduler replay: at step %d expected %s, got %s", step, describeSchedulerAction(want.Kind, want.Milliseconds, want.Index), describeSchedulerAction(kind, 0, -1))
+	}
+	index := int(want.Index)
+	if index < 0 || index >= channelCount {
+		return -1, fmt.Errorf("scheduler replay: at step %d select index %d is invalid for %d channel(s)", step, index, channelCount)
+	}
+	return index, nil
+}
+
 // VerifyComplete reports unused trace actions after the program finishes.
 func (r *ReplayScheduler) VerifyComplete() error {
 	r.mu.Lock()
@@ -286,12 +347,12 @@ func (r *ReplayScheduler) consume(kind SchedulerActionKind, milliseconds int64) 
 	defer r.mu.Unlock()
 	step := r.index + 1
 	if r.index >= len(r.trace.Actions) {
-		return fmt.Errorf("scheduler replay: trace ended at step %d but program issued %s", step, describeSchedulerAction(kind, milliseconds))
+		return fmt.Errorf("scheduler replay: trace ended at step %d but program issued %s", step, describeSchedulerAction(kind, milliseconds, -1))
 	}
 	want := r.trace.Actions[r.index]
 	r.index++
 	if want.Kind != kind {
-		return fmt.Errorf("scheduler replay: at step %d expected %s, got %s", step, describeSchedulerAction(want.Kind, want.Milliseconds), describeSchedulerAction(kind, milliseconds))
+		return fmt.Errorf("scheduler replay: at step %d expected %s, got %s", step, describeSchedulerAction(want.Kind, want.Milliseconds, want.Index), describeSchedulerAction(kind, milliseconds, -1))
 	}
 	if kind == SchedulerActionSleep && want.Milliseconds != milliseconds {
 		return fmt.Errorf("scheduler replay: at step %d expected sleep(%d), got sleep(%d)", step, want.Milliseconds, milliseconds)
@@ -299,12 +360,17 @@ func (r *ReplayScheduler) consume(kind SchedulerActionKind, milliseconds int64) 
 	return nil
 }
 
-func describeSchedulerAction(kind SchedulerActionKind, milliseconds int64) string {
+func describeSchedulerAction(kind SchedulerActionKind, milliseconds int64, index int64) string {
 	switch kind {
 	case SchedulerActionYield:
 		return "yield"
 	case SchedulerActionSleep:
 		return fmt.Sprintf("sleep(%d)", milliseconds)
+	case SchedulerActionSelect:
+		if index >= 0 {
+			return fmt.Sprintf("select(%d)", index)
+		}
+		return "select"
 	default:
 		return string(kind)
 	}

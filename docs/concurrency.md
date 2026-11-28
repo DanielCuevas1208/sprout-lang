@@ -1,6 +1,6 @@
 # Concurrency
 
-Sprout 0.14 provides channel ownership, channels, tasks, cancellation, selection, scheduler policies, bounded waits, task isolation, and trace replay.
+Sprout 0.15 provides channel ownership, channels, tasks, cancellation, selection, scheduler policies, bounded waits, task isolation, and trace replay with select indices.
 
 ## Channels
 
@@ -184,20 +184,22 @@ sprout vm -scheduler direct examples/scheduler.spr
 
 ## Scheduler trace replay
 
-Record yield and sleep decisions while a program runs.
+Record yield, sleep, and select decisions while a program runs.
 Replay the trace to execute the same logical action sequence without wall-clock sleeps.
 
 ```text
 sprout run -scheduler-trace record:trace.json examples/scheduler_replay.spr
 sprout vm -scheduler-trace replay:trace.json examples/scheduler_replay.spr
+sprout run -scheduler-trace record:trace.json examples/select_trace_replay.spr
 ```
 
 The trace is JSON. It stores the scheduler policy and an ordered action list.
 Replay fails when the program issues a different action or leaves unused trace steps.
 Replay requires the same scheduler policy as recording.
 
-Traces cover `yield()` and `sleep()` only.
-They do not record task identities or `select()` choices yet.
+Trace version 2 adds `select()` branch indices.
+Version 1 traces still replay yield and sleep actions.
+Traces do not record task identities.
 
 ## Execution model
 

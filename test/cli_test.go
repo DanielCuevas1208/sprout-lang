@@ -146,6 +146,30 @@ func TestSchedulerTraceRecordAndReplay(t *testing.T) {
 	}
 }
 
+func TestSelectTraceRecordAndReplay(t *testing.T) {
+	example := filepath.Join("..", "examples", "select_trace_replay.spr")
+	tracePath := filepath.Join(t.TempDir(), "trace.json")
+
+	_, errOut, code := runCLI(t, "", "run", "-scheduler-trace", "record:"+tracePath, example)
+	if code != 0 {
+		t.Fatalf("record exit code %d: %s", code, errOut)
+	}
+	recordOut, errOut, code := runCLI(t, "", "run", "-scheduler-trace", "replay:"+tracePath, example)
+	if code != 0 {
+		t.Fatalf("replay exit code %d: %s", code, errOut)
+	}
+	vmOut, errOut, code := runCLI(t, "", "vm", "-scheduler-trace", "replay:"+tracePath, example)
+	if code != 0 {
+		t.Fatalf("vm replay exit code %d: %s", code, errOut)
+	}
+	if recordOut != vmOut {
+		t.Fatalf("replay outputs differ: run=%q vm=%q", recordOut, vmOut)
+	}
+	if recordOut != "0 alpha\n" {
+		t.Fatalf("replay output = %q, want %q", recordOut, "0 alpha\n")
+	}
+}
+
 func TestSchedulerTraceRejectsIncompatibleReplay(t *testing.T) {
 	tracePath := filepath.Join(t.TempDir(), "trace.json")
 	recordExample := filepath.Join("..", "examples", "scheduler_replay.spr")

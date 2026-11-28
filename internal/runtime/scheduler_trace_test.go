@@ -10,7 +10,7 @@ import (
 
 func TestSchedulerTraceRoundTrip(t *testing.T) {
 	trace := SchedulerTrace{
-		Version: schedulerTraceVersion,
+		Version: SchedulerTraceCurrentVersion,
 		Policy:  SchedulerFair,
 		Actions: []SchedulerAction{
 			{Kind: SchedulerActionYield},
@@ -34,7 +34,7 @@ func TestSchedulerTraceRoundTrip(t *testing.T) {
 
 func TestReplaySchedulerDetectsMismatch(t *testing.T) {
 	trace := SchedulerTrace{
-		Version: schedulerTraceVersion,
+		Version: SchedulerTraceCurrentVersion,
 		Policy:  SchedulerFair,
 		Actions: []SchedulerAction{
 			{Kind: SchedulerActionYield},
@@ -55,7 +55,7 @@ func TestReplaySchedulerDetectsMismatch(t *testing.T) {
 
 func TestReplaySchedulerDetectsUnusedActions(t *testing.T) {
 	trace := SchedulerTrace{
-		Version: schedulerTraceVersion,
+		Version: SchedulerTraceCurrentVersion,
 		Policy:  SchedulerFair,
 		Actions: []SchedulerAction{
 			{Kind: SchedulerActionYield},
@@ -82,12 +82,50 @@ func TestRecordingSchedulerCapturesActions(t *testing.T) {
 	if err := recorder.Sleep(nil, 0); err != nil {
 		t.Fatalf("sleep: %v", err)
 	}
+	recorder.RecordSelect(1)
 	trace := recorder.Trace()
-	if len(trace.Actions) != 2 {
-		t.Fatalf("actions = %d, want 2", len(trace.Actions))
+	if len(trace.Actions) != 3 {
+		t.Fatalf("actions = %d, want 3", len(trace.Actions))
+	}
+	if trace.Actions[2].Kind != SchedulerActionSelect || trace.Actions[2].Index != 1 {
+		t.Fatalf("select action = %#v, want index 1", trace.Actions[2])
 	}
 	if trace.Policy != SchedulerDirect {
 		t.Fatalf("policy = %q, want direct", trace.Policy)
+	}
+}
+
+func TestReplaySchedulerReplaysSelectIndex(t *testing.T) {
+	trace := SchedulerTrace{
+		Version: SchedulerTraceCurrentVersion,
+		Policy:  SchedulerFair,
+		Actions: []SchedulerAction{{Kind: SchedulerActionSelect, Index: 2}},
+	}
+	replay, err := NewReplayScheduler(trace)
+	if err != nil {
+		t.Fatalf("NewReplayScheduler: %v", err)
+	}
+	index, err := replay.ConsumeSelect(3)
+	if err != nil || index != 2 {
+		t.Fatalf("ConsumeSelect() = (%d, %v), want (2, nil)", index, err)
+	}
+	if err := replay.VerifyComplete(); err != nil {
+		t.Fatalf("VerifyComplete: %v", err)
+	}
+}
+
+func TestReplaySchedulerDetectsSelectMismatch(t *testing.T) {
+	trace := SchedulerTrace{
+		Version: SchedulerTraceCurrentVersion,
+		Policy:  SchedulerFair,
+		Actions: []SchedulerAction{{Kind: SchedulerActionYield}},
+	}
+	replay, err := NewReplayScheduler(trace)
+	if err != nil {
+		t.Fatalf("NewReplayScheduler: %v", err)
+	}
+	if _, err := replay.ConsumeSelect(2); err == nil || !strings.Contains(err.Error(), "expected yield") {
+		t.Fatalf("select mismatch error = %v", err)
 	}
 }
 
@@ -127,7 +165,7 @@ func TestOpenSchedulerSessionReplayFromFile(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "trace.json")
 	trace := SchedulerTrace{
-		Version: schedulerTraceVersion,
+		Version: SchedulerTraceCurrentVersion,
 		Policy:  SchedulerFair,
 		Actions: []SchedulerAction{{Kind: SchedulerActionYield}},
 	}
@@ -150,7 +188,7 @@ func TestOpenSchedulerSessionRejectsPolicyMismatch(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "trace.json")
 	trace := SchedulerTrace{
-		Version: schedulerTraceVersion,
+		Version: SchedulerTraceCurrentVersion,
 		Policy:  SchedulerDirect,
 		Actions: []SchedulerAction{{Kind: SchedulerActionYield}},
 	}
@@ -187,7 +225,7 @@ func TestRecordingSchedulerIsSafeForConcurrentTasks(t *testing.T) {
 func TestReplaySchedulerIsSafeForConcurrentTasks(t *testing.T) {
 	const actions = 128
 	trace := SchedulerTrace{
-		Version: schedulerTraceVersion,
+		Version: SchedulerTraceCurrentVersion,
 		Policy:  SchedulerDirect,
 		Actions: make([]SchedulerAction, actions),
 	}
