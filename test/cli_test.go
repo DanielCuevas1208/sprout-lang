@@ -78,7 +78,7 @@ func TestVersion(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("version exit code %d", code)
 	}
-	if !strings.Contains(out, "0.14.0") {
+	if !strings.Contains(out, "0.16.0") {
 		t.Errorf("version output: %q", out)
 	}
 }
@@ -143,6 +143,30 @@ func TestSchedulerTraceRecordAndReplay(t *testing.T) {
 		if out != want {
 			t.Errorf("%s replay output = %q, want %q", command, out, want)
 		}
+	}
+}
+
+func TestSelectTraceRecordAndReplay(t *testing.T) {
+	example := filepath.Join("..", "examples", "select_trace_replay.spr")
+	tracePath := filepath.Join(t.TempDir(), "trace.json")
+
+	_, errOut, code := runCLI(t, "", "run", "-scheduler-trace", "record:"+tracePath, example)
+	if code != 0 {
+		t.Fatalf("record exit code %d: %s", code, errOut)
+	}
+	recordOut, errOut, code := runCLI(t, "", "run", "-scheduler-trace", "replay:"+tracePath, example)
+	if code != 0 {
+		t.Fatalf("replay exit code %d: %s", code, errOut)
+	}
+	vmOut, errOut, code := runCLI(t, "", "vm", "-scheduler-trace", "replay:"+tracePath, example)
+	if code != 0 {
+		t.Fatalf("vm replay exit code %d: %s", code, errOut)
+	}
+	if recordOut != vmOut {
+		t.Fatalf("replay outputs differ: run=%q vm=%q", recordOut, vmOut)
+	}
+	if recordOut != "0 alpha\n" {
+		t.Fatalf("replay output = %q, want %q", recordOut, "0 alpha\n")
 	}
 }
 
@@ -463,7 +487,7 @@ func TestInitThenRun(t *testing.T) {
 		t.Errorf("init output: %q", out)
 	}
 	proj := filepath.Join(dir, "demo")
-	for _, want := range []string{"sprout.toml", "main.spr", "lib"} {
+	for _, want := range []string{"sprout.toml", "main.spr", "lib", "tests"} {
 		if _, err := os.Stat(filepath.Join(proj, want)); err != nil {
 			t.Errorf("init did not create %s: %v", want, err)
 		}
@@ -500,6 +524,56 @@ func TestBuildThenRunBundle(t *testing.T) {
 	}
 	if !strings.Contains(out, "hello from demo") {
 		t.Errorf("bundle output: %q", out)
+	}
+}
+
+func TestSproutTestCommand(t *testing.T) {
+	dir := t.TempDir()
+	if _, _, code := runCLIIn(t, dir, "", "init", "demo"); code != 0 {
+		t.Fatalf("init failed")
+	}
+	proj := filepath.Join(dir, "demo")
+	testsDir := filepath.Join(proj, "tests")
+	if err := os.MkdirAll(testsDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	pass := filepath.Join(testsDir, "math.spr")
+	if err := os.WriteFile(pass, []byte("assert(2 + 2 == 4)\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, _, code := runCLIIn(t, proj, "", "test")
+	if code != 0 {
+		t.Fatalf("test exit code %d: %s", code, out)
+	}
+	if !strings.Contains(out, "ok math.spr") || !strings.Contains(out, "ok smoke.spr") {
+		t.Errorf("test output: %q", out)
+	}
+	if !strings.Contains(out, "2 passed, 0 failed") {
+		t.Errorf("test summary: %q", out)
+	}
+
+	failSrc := "assert(false, \"expected\")\n"
+	if err := os.WriteFile(pass, []byte(failSrc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, errOut, code := runCLIIn(t, proj, "", "test")
+	if code != 1 {
+		t.Fatalf("failing test exit code = %d, want 1", code)
+	}
+	if !strings.Contains(errOut, "assertion failed: expected") {
+		t.Errorf("failure stderr: %q", errOut)
+	}
+
+	checkSrc := "print(undefined_var)\n"
+	if err := os.WriteFile(pass, []byte(checkSrc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, errOut, code = runCLIIn(t, proj, "", "test")
+	if code != 1 {
+		t.Fatalf("compile error exit code = %d, want 1", code)
+	}
+	if !strings.Contains(errOut, "undefined name 'undefined_var'") {
+		t.Errorf("compile stderr: %q", errOut)
 	}
 }
 

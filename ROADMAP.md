@@ -176,9 +176,7 @@ Verify:
 - `go run ./cmd/sprout run examples/channel_ownership.spr`
 - `go run ./cmd/sprout vm examples/channel_ownership.spr`
 
-## Future milestones
-
-### select-trace-replay — planned
+### select-trace-replay — complete
 
 Outcome: Developers can replay channel selection order in one trace file.
 
@@ -190,9 +188,21 @@ Acceptance:
 - Mismatched select traces fail before the program finishes.
 - Interpreter and VM outputs match for replayed selection.
 
-Verify: go test ./test -run TestEnginesAgreeOnSelectTraceReplay
+Evidence:
 
-### sprout-test-files — planned
+- `TestReplaySchedulerReplaysSelectIndex` and `TestReplaySchedulerDetectsSelectMismatch` cover trace validation.
+- `TestEnginesAgreeOnSelectTraceReplay` covers interpreter and VM record and replay parity.
+- `TestSelectTraceRecordAndReplay` covers the CLI record and replay path.
+- `examples/select_trace_replay.spr` demonstrates fan-in when one channel is ready.
+
+Verify:
+
+- `go test ./internal/runtime -run 'Select|SchedulerTrace'`
+- `go test ./test -run 'TestEnginesAgreeOnSelectTraceReplay|TestSelectTrace'`
+- `go run ./cmd/sprout run -scheduler-trace record:trace.json examples/select_trace_replay.spr`
+- `go run ./cmd/sprout vm -scheduler-trace replay:trace.json examples/select_trace_replay.spr`
+
+### sprout-test-files — complete
 
 Outcome: Projects can run `.spr` files that use `assert` as automated checks.
 
@@ -204,4 +214,43 @@ Acceptance:
 - Failures print the same diagnostics as `sprout run`.
 - The command exits with a non-zero status on failure.
 
-Verify: go test ./test -run TestSproutTestCommand
+Evidence:
+
+- `TestSproutTestCommand` covers pass, assert failure, and compile failure output.
+- `examples/project/tests/` imports lib modules with `assert`.
+- `sprout init` creates `tests/smoke.spr`.
+
+Verify:
+
+- `go test ./internal/testrunner ./test -run 'TestRun|TestSproutTestCommand'`
+- `go run ./cmd/sprout test` inside `examples/project`
+
+## Future milestones
+
+### module-cache-hints — planned
+
+Outcome: Repeated project builds skip unchanged modules.
+
+Deliverable: Content hashes in build metadata with cache lookup before compile.
+
+Acceptance:
+
+- A two-module project rebuilds only the changed module.
+- Cache hits produce the same bundle bytes as a cold build.
+- The build command reports cache hits in verbose mode.
+
+Verify: go test ./internal/build -run TestBuildCacheSkipsUnchangedModule
+
+### sprout-test-vm — planned
+
+Outcome: Project tests can run on the bytecode VM.
+
+Deliverable: A `-vm` flag on `sprout test` that executes each test file on the VM.
+
+Acceptance:
+
+- `sprout test -vm` passes the sample project tests.
+- A failing assert reports the same diagnostic text as the interpreter run.
+- The command exits with a non-zero status when any test fails.
+
+Verify: go test ./test -run TestSproutTestVMFlag

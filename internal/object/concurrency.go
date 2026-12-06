@@ -116,6 +116,20 @@ func (c *Channel) Close() error {
 	return nil
 }
 
+// SelectReceiveIndex receives from one channel index.
+//
+// The helper supports scheduler trace replay when the branch index is known.
+func SelectReceiveIndex(channels []*Channel, wantIndex int, done <-chan struct{}) (index int, value Object, open bool, err error) {
+	if wantIndex < 0 || wantIndex >= len(channels) {
+		return -1, NilValue, false, fmt.Errorf("select() index %d is out of range for %d channel(s)", wantIndex, len(channels))
+	}
+	value, open, err = channels[wantIndex].ReceiveContext(done)
+	if err != nil {
+		return -1, NilValue, false, err
+	}
+	return wantIndex, value, open, nil
+}
+
 // SelectReceive waits for one value from channels.
 //
 // It returns the original channel index and skips channels that close without

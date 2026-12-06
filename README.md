@@ -15,6 +15,8 @@ Version 0.11 adds bounded task waits.
 Version 0.12 adds task isolation rules for spawned closures.
 Version 0.13 adds scheduler trace record and replay.
 Version 0.14 adds channel message ownership rules.
+Version 0.15 adds select branch replay in scheduler traces.
+Version 0.16 adds a `sprout test` command for project checks.
 The interpreter and the VM share one runtime and one standard library.
 Sprout produces friendly diagnostics that point at the exact problem.
 
@@ -35,6 +37,8 @@ The codebase is structured to grow cleanly over time.
 - Task isolation rules that reject mutable captured values.
 - Channel messages that reject mutable values before delivery.
 - Scheduler trace record and replay for deterministic concurrency checks.
+- Select branch indices in scheduler traces for fan-in replay.
+- A `sprout test` command that runs `tests/*.spr` files with `assert`.
 - A `match` expression with wildcard and variable patterns.
 - A bytecode compiler and a stack-based virtual machine.
 - A tree-walking interpreter that shares the runtime with the VM.
@@ -111,11 +115,14 @@ Run the tour in `docs/tour.md` for a full walkthrough.
 | `sprout check file.spr` | Checks without running. |
 | `sprout init [dir]` | Creates a new project. |
 | `sprout build [out.spr]` | Bundles a project into one file. |
+| `sprout test` | Runs every `.spr` file in `tests/`. |
 | `sprout version` | Shows the version. |
 
 Pass a file path with no command to run it.
 Inside a project, omit the file for `run`, `vm`, `dis`, and `check`.
 Those commands then use the entry named in `sprout.toml`.
+Run `sprout test` inside a project to execute `tests/*.spr` files.
+Failures use the same diagnostics as `sprout run`.
 Run `sprout help` to see the full usage.
 Add `-color always` to force colored diagnostics.
 Use `-scheduler fair` or `-scheduler direct` with `run` and `vm`.
@@ -554,6 +561,7 @@ Version 0.11 runs bounded task waits on both engines.
 Version 0.12 enforces task isolation on both engines.
 Version 0.13 replays scheduler action traces on both engines.
 Version 0.14 enforces channel message ownership on both engines.
+Version 0.15 replays select branch indices from scheduler traces.
 
 The `dis` command shows the compiled instructions.
 
@@ -592,6 +600,7 @@ Version 0.11 adds the optional timeout argument to `await`.
 Version 0.12 adds task capture isolation.
 Version 0.13 adds scheduler trace record and replay.
 Version 0.14 rejects mutable channel messages before delivery.
+Version 0.15 records select branch indices in scheduler traces.
 
 ```sprout
 let nums = [1, 2, 3, 4]
@@ -784,9 +793,19 @@ Version 0.14 is complete. It defines channel message ownership.
 Scalars, channels, and tasks remain shareable.
 Both engines report the same result and diagnostic.
 
+Version 0.15 is complete. It extends scheduler traces with select indices.
+Trace version 2 stores `select(n)` actions beside yield and sleep.
+Replay forces the recorded branch without timing luck.
+Both engines match on `examples/select_trace_replay.spr`.
+
+Version 0.16 is complete. It adds the `sprout test` command.
+The command runs every `.spr` file in a project's `tests/` directory.
+`sprout init` creates `tests/smoke.spr` as a starting check.
+See `examples/project/tests/` for module import checks.
+
 See [ROADMAP.md](ROADMAP.md) for milestone IDs, acceptance criteria, and verification commands.
 
-Version 1.0 remains open for select trace coverage and test-file commands.
+Version 1.0 remains open for build cache hints and VM-backed test runs.
 
 ## Limitations
 
@@ -809,7 +828,7 @@ Version 1.0 remains open for select trace coverage and test-file commands.
 - The `direct` policy does not force a task handoff.
 - `sleep()` uses wall-clock time, so wake order is not a timing contract.
 - Spawn rejects captured lists, maps, and struct instances.
-- Scheduler replay covers yield and sleep only. It does not record select order.
+- `sprout test` runs on the interpreter only. It does not run the VM yet.
 - Channel messages reject mutable values. They do not copy or transfer them.
 - A program must await tasks that it needs before it exits.
 - A pattern binds at most one variable.

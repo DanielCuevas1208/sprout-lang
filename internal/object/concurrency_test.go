@@ -156,6 +156,27 @@ func TestTaskAwaitTimeoutHonorsCancellation(t *testing.T) {
 	}
 }
 
+func TestSelectReceiveIndexReadsBufferedValue(t *testing.T) {
+	first := NewChannel(1)
+	second := NewChannel(1)
+	if err := first.Send(Str{Value: "alpha"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := second.Send(Str{Value: "beta"}); err != nil {
+		t.Fatal(err)
+	}
+	index, value, open, err := SelectReceiveIndex([]*Channel{first, second}, 0, nil)
+	if err != nil || !open || index != 0 || value.String() != "alpha" {
+		t.Fatalf("selection = (%d, %v, %v, %v), want (0, alpha, true, nil)", index, value, open, err)
+	}
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := second.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestSelectReceiveChoosesReadyChannel(t *testing.T) {
 	slow := NewChannel(0)
 	ready := NewChannel(1)

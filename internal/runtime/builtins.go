@@ -649,7 +649,24 @@ func builtinSelect(ctx *Context, args []object.Object, pos source.Pos) (object.O
 		}
 		channels[i] = channel
 	}
-	index, value, open, err := object.SelectReceive(channels, ctx.Done)
+	var index int
+	var value object.Object
+	var open bool
+	var err error
+	if replayer, ok := ctx.Scheduler.(SelectTraceReplayer); ok {
+		want, replayErr := replayer.ConsumeSelect(len(channels))
+		if replayErr != nil {
+			return nil, replayErr
+		}
+		index, value, open, err = object.SelectReceiveIndex(channels, want, ctx.Done)
+	} else {
+		index, value, open, err = object.SelectReceive(channels, ctx.Done)
+		if recorder, ok := ctx.Scheduler.(SelectTraceRecorder); ok {
+			if open {
+				recorder.RecordSelect(index)
+			}
+		}
+	}
 	if err != nil {
 		if err == object.ErrCancelled {
 			return object.Result{Ok: false, Message: err.Error()}, nil

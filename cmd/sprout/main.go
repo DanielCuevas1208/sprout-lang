@@ -22,11 +22,12 @@ import (
 	"github.com/sprout-lang/sprout/internal/repl"
 	"github.com/sprout-lang/sprout/internal/runtime"
 	"github.com/sprout-lang/sprout/internal/source"
+	"github.com/sprout-lang/sprout/internal/testrunner"
 	"github.com/sprout-lang/sprout/internal/token"
 	"github.com/sprout-lang/sprout/internal/vm"
 )
 
-const version = "0.14.0"
+const version = "0.16.0"
 
 func main() {
 	os.Exit(run(os.Args[1:]))
@@ -55,6 +56,8 @@ func run(args []string) int {
 		return runInit(args[1:])
 	case "build":
 		return runBuild(args[1:])
+	case "test":
+		return runTest(args[1:])
 	case "version", "--version", "-v":
 		fmt.Println("sprout " + version)
 		return 0
@@ -85,6 +88,7 @@ func usage(w io.Writer) {
 	fmt.Fprintln(w, "  sprout check [file.spr]    check a file without running it")
 	fmt.Fprintln(w, "  sprout init [dir]          create a new project")
 	fmt.Fprintln(w, "  sprout build [out.spr]     bundle a project into one file")
+	fmt.Fprintln(w, "  sprout test                run .spr files in tests/")
 	fmt.Fprintln(w, "  sprout version             show the version")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "For run, vm, dis, and check, omit the file inside a project")
@@ -387,11 +391,21 @@ func runInit(args []string) int {
 		fmt.Fprintf(os.Stderr, "sprout: init: %v\n", err)
 		return 1
 	}
+	if err := os.MkdirAll(filepath.Join(dir, "tests"), 0o755); err != nil {
+		fmt.Fprintf(os.Stderr, "sprout: init: %v\n", err)
+		return 1
+	}
+	sampleTest := "// assert checks run with: sprout test\nassert(true, \"project init works\")\n"
+	if err := os.WriteFile(filepath.Join(dir, "tests", "smoke.spr"), []byte(sampleTest), 0o644); err != nil {
+		fmt.Fprintf(os.Stderr, "sprout: init: %v\n", err)
+		return 1
+	}
 
 	fmt.Printf("created project %s\n", dir)
 	fmt.Printf("  %s\n", "sprout.toml")
 	fmt.Printf("  %s\n", manifest.Entry)
 	fmt.Printf("  %s\n", "lib/")
+	fmt.Printf("  %s\n", "tests/")
 	return 0
 }
 
@@ -437,6 +451,43 @@ func runBuild(args []string) int {
 		return 1
 	}
 	fmt.Printf("built %s\n", outPath)
+	return 0
+}
+
+func runTest(args []string) int {
+	if len(args) > 0 {
+		fmt.Fprintf(os.Stderr, "sprout: test expects no arguments\n")
+		return 2
+	}
+	dir, m, err := module.FindManifest(".")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "sprout: test: %v\n", err)
+		return 1
+	}
+	results, failures, err := testrunner.Run(testrunner.Options{
+		ProjectDir: dir,
+		LibDirs:    m.LibDirs(dir),
+		Color:      colorEnabled("auto"),
+		Policy:     runtime.SchedulerFair,
+		Stdout:     io.Discard,
+		Stderr:     os.Stderr,
+	})
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "sprout: test: %v\n", err)
+		return 1
+	}
+	for _, r := range results {
+		name := filepath.Base(r.Path)
+		if r.Passed {
+			fmt.Printf("ok %s\n", name)
+		} else {
+			fmt.Printf("FAIL %s\n", name)
+		}
+	}
+	fmt.Printf("\n%d passed, %d failed, %d total\n", len(results)-failures, failures, len(results))
+	if failures > 0 {
+		return 1
+	}
 	return 0
 }
 
