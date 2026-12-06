@@ -202,9 +202,7 @@ Verify:
 - `go run ./cmd/sprout run -scheduler-trace record:trace.json examples/select_trace_replay.spr`
 - `go run ./cmd/sprout vm -scheduler-trace replay:trace.json examples/select_trace_replay.spr`
 
-## Future milestones
-
-### sprout-test-files — planned
+### sprout-test-files — complete
 
 Outcome: Projects can run `.spr` files that use `assert` as automated checks.
 
@@ -216,7 +214,18 @@ Acceptance:
 - Failures print the same diagnostics as `sprout run`.
 - The command exits with a non-zero status on failure.
 
-Verify: go test ./test -run TestSproutTestCommand
+Evidence:
+
+- `TestSproutTestCommand` covers pass, assert failure, and compile failure output.
+- `examples/project/tests/` imports lib modules with `assert`.
+- `sprout init` creates `tests/smoke.spr`.
+
+Verify:
+
+- `go test ./internal/testrunner ./test -run 'TestRun|TestSproutTestCommand'`
+- `go run ./cmd/sprout test` inside `examples/project`
+
+## Future milestones
 
 ### module-cache-hints — planned
 
@@ -231,3 +240,17 @@ Acceptance:
 - The build command reports cache hits in verbose mode.
 
 Verify: go test ./internal/build -run TestBuildCacheSkipsUnchangedModule
+
+### sprout-test-vm — planned
+
+Outcome: Project tests can run on the bytecode VM.
+
+Deliverable: A `-vm` flag on `sprout test` that executes each test file on the VM.
+
+Acceptance:
+
+- `sprout test -vm` passes the sample project tests.
+- A failing assert reports the same diagnostic text as the interpreter run.
+- The command exits with a non-zero status when any test fails.
+
+Verify: go test ./test -run TestSproutTestVMFlag

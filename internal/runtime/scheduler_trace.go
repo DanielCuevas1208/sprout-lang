@@ -13,7 +13,7 @@ import (
 const (
 	// SchedulerTraceCurrentVersion is the trace format version for new recordings.
 	SchedulerTraceCurrentVersion = 2
-	schedulerTraceMinVersion       = 1
+	schedulerTraceMinVersion     = 1
 )
 
 // SchedulerActionKind names one recorded scheduling operation.

@@ -1,0 +1,4 @@
+import "stats"
+
+let values = [2, 4, 6, 8]
+assert(stats.mean(values) == 5.0, "mean matches main example")

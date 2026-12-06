@@ -1,0 +1,3 @@
+import "words"
+
+assert(words.first("sprout") == "sprout", "first word helper works")
