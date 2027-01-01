@@ -13,6 +13,7 @@ import (
 	"github.com/sprout-lang/sprout/internal/build"
 	"github.com/sprout-lang/sprout/internal/checker"
 	"github.com/sprout-lang/sprout/internal/code"
+	"github.com/sprout-lang/sprout/internal/compare"
 	"github.com/sprout-lang/sprout/internal/compiler"
 	"github.com/sprout-lang/sprout/internal/diag"
 	"github.com/sprout-lang/sprout/internal/interp"
@@ -27,7 +28,7 @@ import (
 	"github.com/sprout-lang/sprout/internal/vm"
 )
 
-const version = "0.16.0"
+const version = "0.17.0"
 
 func main() {
 	os.Exit(run(os.Args[1:]))
@@ -42,6 +43,8 @@ func run(args []string) int {
 		return runProject("run", args[1:])
 	case "vm":
 		return runProject("vm", args[1:])
+	case "compare":
+		return runCompare(args[1:])
 	case "dis":
 		return runProject("dis", args[1:])
 	case "repl":
@@ -81,6 +84,7 @@ func usage(w io.Writer) {
 	fmt.Fprintln(w, "  sprout [file.spr]          run a program (short for 'run')")
 	fmt.Fprintln(w, "  sprout run [file.spr]      run a program on the interpreter")
 	fmt.Fprintln(w, "  sprout vm [file.spr]       run a program on the bytecode VM")
+	fmt.Fprintln(w, "  sprout compare [file.spr] compare interpreter and VM results")
 	fmt.Fprintln(w, "  sprout dis [file.spr]      show the compiled bytecode")
 	fmt.Fprintln(w, "  sprout repl                start an interactive session")
 	fmt.Fprintln(w, "  sprout lex <file.spr>      show the tokens of a file")
@@ -94,9 +98,9 @@ func usage(w io.Writer) {
 	fmt.Fprintln(w, "For run, vm, dis, and check, omit the file inside a project")
 	fmt.Fprintln(w, "directory to use the entry named in sprout.toml.")
 	fmt.Fprintln(w)
-	fmt.Fprintln(w, "Options for run, vm, dis, lex, parse, and check:")
+	fmt.Fprintln(w, "Options for run, vm, dis, compare, lex, parse, and check:")
 	fmt.Fprintln(w, "  -color auto|always|never   control colored diagnostics")
-	fmt.Fprintln(w, "Options for run and vm:")
+	fmt.Fprintln(w, "Options for run, vm, and compare:")
 	fmt.Fprintln(w, "  -scheduler fair|direct     choose task handoff policy")
 	fmt.Fprintln(w, "  -scheduler-trace MODE       record or replay scheduler actions")
 }
@@ -122,14 +126,14 @@ func readSource(path string) (*source.File, int) {
 //
 // A file argument wins. Without one, the command uses the nearest sprout.toml
 // project. The color mode follows the -color flag.
-// Run and vm also accept -scheduler and -scheduler-trace.
+// Run, vm, and compare also accept -scheduler and -scheduler-trace.
 func resolveEntry(desc string, args []string) (path string, libDirs []string, color bool, policy runtime.SchedulerPolicy, recordTrace, replayTrace string, code int) {
 	fs := flag.NewFlagSet(desc, flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
 	colorMode := fs.String("color", "auto", "color output: auto, always, or never")
 	var schedulerFlag *string
 	var schedulerTraceFlag *string
-	if desc == "run" || desc == "vm" {
+	if desc == "run" || desc == "vm" || desc == "compare" {
 		schedulerFlag = fs.String("scheduler", string(runtime.SchedulerFair), "scheduler policy: fair or direct")
 		schedulerTraceFlag = fs.String("scheduler-trace", "", "record or replay scheduler actions: record:FILE or replay:FILE")
 	}
@@ -271,6 +275,52 @@ func runProject(desc string, args []string) int {
 		return 0
 	}
 	return 2
+}
+
+// runCompare executes one program on both engines and compares their results.
+func runCompare(args []string) int {
+	g, _, policy, recordTrace, replayTrace, code := loadProject("compare", args)
+	if code != 0 {
+		return code
+	}
+
+	options := compare.Options{Stdin: os.Stdin, Policy: policy}
+	if replayTrace != "" {
+		trace, err := runtime.ReadSchedulerTrace(replayTrace)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "sprout: compare: %v\n", err)
+			return 2
+		}
+		options.Replay = &trace
+	}
+	result, err := compare.Run(g, options)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "sprout: compare: %v\n", err)
+		return 2
+	}
+	if recordTrace != "" {
+		if result.Trace == nil {
+			fmt.Fprintln(os.Stderr, "sprout: compare: no scheduler trace was produced")
+			return 1
+		}
+		if err := runtime.WriteSchedulerTrace(recordTrace, *result.Trace); err != nil {
+			fmt.Fprintf(os.Stderr, "sprout: compare: %v\n", err)
+			return 1
+		}
+	}
+
+	if difference := result.FirstDifference(); difference != nil {
+		if difference.Line > 0 {
+			fmt.Fprintf(os.Stderr, "sprout compare: first difference at step %d (%s, line %d)\n", difference.Step, difference.Stream, difference.Line)
+		} else {
+			fmt.Fprintf(os.Stderr, "sprout compare: first difference at step %d (%s)\n", difference.Step, difference.Stream)
+		}
+		fmt.Fprintf(os.Stderr, "  interpreter: %q\n", difference.Interpreter)
+		fmt.Fprintf(os.Stderr, "  bytecode vm: %q\n", difference.VM)
+		return 1
+	}
+	fmt.Println("engines agree: output, diagnostics, and exit status match")
+	return 0
 }
 
 // printProgram writes the entry function and every module function.
