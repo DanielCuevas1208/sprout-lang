@@ -2,6 +2,20 @@
 
 This roadmap records release evidence and bounded future work.
 
+## Milestone status
+
+| Milestone | Status |
+|-----------|--------|
+| engine-comparison | complete |
+| editor-diagnostics | planned |
+| browser-playground | planned |
+| task-isolation | complete |
+| scheduler-replay | complete |
+| execution-atlas | planned |
+| program-reducer | planned |
+
+The status table reconciles the configured milestone seeds with the implementation evidence below.
+
 ## Completed releases
 
 ### release-0.2 — complete
@@ -128,6 +142,33 @@ Verify:
 
 ## Current release
 
+### engine-comparison — complete
+
+Outcome: Developers can compare one program on the interpreter and the bytecode VM.
+
+Deliverable: Add `sprout compare` with output, diagnostic, exit status, and scheduler trace comparison.
+
+Acceptance:
+
+- Successful output matches on both engines.
+- A runtime error produces matching diagnostics.
+- A seeded scheduler trace replays on both engines.
+- A mismatch reports the first differing step and line.
+
+Evidence:
+
+- `TestRunAgreesOnSuccessfulOutput` covers matching output.
+- `TestRunAgreesOnRuntimeDiagnostic` covers source-position parity.
+- `TestRunReplaysSchedulerTraceAcrossEngines` covers seeded scheduling.
+- `TestFirstDifferenceReportsFirstStep` covers mismatch reporting.
+- `TestCompareCommandCoversOutputDiagnosticsAndSchedulerTrace` covers the CLI demo.
+
+Verify:
+
+- `go test ./internal/compare ./test -run 'TestRunAgrees|TestRunReplays|TestFirstDifference|TestCompareCommand'`
+- `go run ./cmd/sprout compare examples/hello.spr`
+- `go run ./cmd/sprout compare examples/scheduler_replay.spr`
+
 ### scheduler-replay — complete
 
 Outcome: Developers can reproduce one logical scheduler action sequence.
@@ -226,6 +267,46 @@ Verify:
 - `go run ./cmd/sprout test` inside `examples/project`
 
 ## Future milestones
+
+### editor-diagnostics — planned
+
+Outcome: Editors can show parser and checker messages while a Sprout file changes.
+
+Deliverable: Expose diagnostics, hover text, and definition lookup through a minimal language server.
+
+Acceptance: A headless edit replay clears a fixed error and keeps definition lookup after a module rename.
+
+Verify: `go test ./internal/lsp ./test -run TestEditorDiagnosticsReplay`
+
+### browser-playground — planned
+
+Outcome: Learners can run bounded Sprout examples in an isolated browser worker.
+
+Deliverable: Add an offline playground with a bytecode pane and a reset control.
+
+Acceptance: Three bundled programs run offline, and a runaway loop stops without freezing or retaining output.
+
+Verify: `npm test -- --run playground`
+
+### execution-atlas — planned
+
+Outcome: Learners can connect one expression to its AST, bytecode, and live stack state.
+
+Deliverable: Map source spans to instructions and stack changes in both engines.
+
+Acceptance: Closure, shadowed variable, and short-circuit steps retain multiline locations and mark synthetic instructions.
+
+Verify: `go test ./internal/atlas ./test -run TestExecutionAtlas`
+
+### program-reducer — planned
+
+Outcome: Developers can shrink deterministic interpreter and VM disagreements into runnable fixtures.
+
+Deliverable: Add syntax-aware reduction with seed, scheduler settings, mismatch class, and two results.
+
+Acceptance: An injected discrepancy reduces to a smaller runnable fixture and rejects parsing-only failures.
+
+Verify: `go test ./internal/reducer ./test -run TestProgramReducer`
 
 ### module-cache-hints — planned
 

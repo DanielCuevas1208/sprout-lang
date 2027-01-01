@@ -1,61 +1,58 @@
 # Sprout
 
-Run the same program through a interpreter and a bytecode VM. Sprout implements both in Go, with a shared language that includes modules, pattern matching, and channels.
+[![CI](https://github.com/DanielCuevas1208/sprout-lang/actions/workflows/ci.yml/badge.svg)](https://github.com/DanielCuevas1208/sprout-lang/actions/workflows/ci.yml)
 
-[Detailed reference](REFERENCE.md) · [Language at a glance](REFERENCE.md#language-at-a-glance) · [Architecture](REFERENCE.md#architecture)
+Sprout is a small programming language with friendly diagnostics and two execution engines.
 
-[Development plan and acceptance checks](DIRECTION.md)
+Use the comparison command when you change parser, checker, compiler, or VM code.
 
 ## Quick start
 
-You need Go 1.22 or newer.
+Prerequisite: Go 1.22 or newer.
+
+Run a deterministic scheduler example on both engines.
+
+```text
+go run ./cmd/sprout compare examples/scheduler_replay.spr
+```
+
+Expected result:
+
+```text
+engines agree: output, diagnostics, and exit status match
+```
+
+Build the command line tool.
 
 ```text
 go build ./cmd/sprout
 ```
 
-Run an example program on the interpreter.
+Run the same greeting on the interpreter and the bytecode VM.
 
 ```text
-./sprout run examples/fizzbuzz.spr
+./sprout run examples/hello.spr
+./sprout vm examples/hello.spr
 ```
 
-Run the same program on the bytecode virtual machine.
+Both commands print `hello, world`.
+
+Replay a saved scheduler trace during comparison.
 
 ```text
-./sprout vm examples/fizzbuzz.spr
+./sprout compare -scheduler-trace record:trace.json examples/scheduler_replay.spr
+./sprout compare -scheduler-trace replay:trace.json examples/scheduler_replay.spr
 ```
 
-Start an interactive session.
+Use `sprout.exe` instead of `./sprout` on Windows.
 
-```text
-./sprout repl
-```
+## Learn the language
 
-On Windows the binary is `sprout.exe`.
+Start with the [language tour](docs/tour.md).
 
-## Try it
+Use the [reference](REFERENCE.md) for syntax, commands, runtime behavior, and [architecture](REFERENCE.md#architecture).
 
-Save this file as `hello.spr`.
-
-```sprout
-let name = "world"
-print("hello, " + name)
-```
-
-Run it.
-
-```text
-sprout run hello.spr
-```
-
-You see this output.
-
-```text
-hello, world
-```
-
-Run the tour in `docs/tour.md` for a full walkthrough.
+Read the [roadmap](ROADMAP.md) for release scope, acceptance criteria, and verification commands.
 
 ## Development
 
@@ -65,7 +62,7 @@ Format the code.
 gofmt -l .
 ```
 
-Check the code.
+Run static checks.
 
 ```text
 go vet ./...
@@ -77,16 +74,12 @@ Run all tests.
 go test ./...
 ```
 
-Run a single package.
-
-```text
-go test ./internal/vm/
-```
+The [CI workflow](https://github.com/DanielCuevas1208/sprout-lang/actions/workflows/ci.yml) runs formatting, module, vet, build, tests, and Linux race checks.
 
 ## Limitations
 
-- Structs have no class inheritance. Methods are bound by name.
-- Interface methods check names and arity only.
+- Structs have no class inheritance. Methods bind by name.
+- Interfaces check method names and arity only.
 - Interface types cannot be exported from a module.
 - Type annotations are optional and checked lightly.
 - Map keys must be strings.
@@ -112,4 +105,4 @@ go test ./internal/vm/
 
 ## License
 
-Sprout is MIT licensed. See `LICENSE`.
+Sprout is MIT licensed. See [LICENSE](LICENSE).

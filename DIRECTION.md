@@ -6,13 +6,13 @@ Make the two execution engines a learning tool. Give an author the same diagnost
 
 These are proposed milestones. Each stage includes a check that demonstrates the result.
 
-## Next · Engine comparison
+## Complete · Engine comparison
 
-Add one command that runs a deterministic example on both engines and compares output and diagnostics.
+The `sprout compare` command runs one program on both engines and compares output and diagnostics.
 
-**Acceptance check** · Exercise successful output, a runtime error and a seeded scheduler case. Report the first differing step.
+**Acceptance check** · The command covers successful output, a runtime error, a seeded scheduler case, and the first differing step.
 
-## Then · Editor diagnostics
+## Next · Editor diagnostics
 
 Expose parser and checker messages through a minimal language server with hover and definition lookup.
 

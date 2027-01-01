@@ -52,6 +52,8 @@ Version 0.16 adds a `sprout test` command for project checks.
 The interpreter and the VM share one runtime and one standard library.
 Sprout produces friendly diagnostics that point at the exact problem.
 
+Version 0.17 adds `sprout compare` for engine parity checks.
+
 ## Highlights
 
 - A documented grammar with a line-aware Pratt parser.
@@ -67,6 +69,7 @@ Sprout produces friendly diagnostics that point at the exact problem.
 - Scheduler trace record and replay for deterministic concurrency checks.
 - Select branch indices in scheduler traces for fan-in replay.
 - A `sprout test` command that runs `tests/*.spr` files with `assert`.
+- A `sprout compare` command that checks output and diagnostics on both engines.
 - A `match` expression with wildcard and variable patterns.
 - A bytecode compiler and a stack-based virtual machine.
 - A tree-walking interpreter that shares the runtime with the VM.
@@ -85,6 +88,7 @@ Sprout produces friendly diagnostics that point at the exact problem.
 |---------|---------|
 | `sprout run file.spr` | Runs a program on the interpreter. |
 | `sprout vm file.spr` | Runs a program on the bytecode VM. |
+| `sprout compare file.spr` | Runs a program on both engines and compares results. |
 | `sprout dis file.spr` | Shows the compiled bytecode. |
 | `sprout repl` | Starts a session. |
 | `sprout lex file.spr` | Shows the tokens. |
@@ -102,8 +106,12 @@ Run `sprout test` inside a project to execute `tests/*.spr` files.
 Failures use the same diagnostics as `sprout run`.
 Run `sprout help` to see the full usage.
 Add `-color always` to force colored diagnostics.
-Use `-scheduler fair` or `-scheduler direct` with `run` and `vm`.
-Use `-scheduler-trace record:FILE` or `-scheduler-trace replay:FILE` with `run` and `vm`.
+Use `-scheduler fair` or `-scheduler direct` with `run`, `vm`, and `compare`.
+Use `-scheduler-trace record:FILE` or `-scheduler-trace replay:FILE` with `run`, `vm`, and `compare`.
+
+`compare` copies standard input before execution, so both engines receive the same input.
+Without a replay trace, the interpreter records scheduler actions and the VM replays them.
+On a mismatch, the command reports the first differing comparison step and line.
 
 ## Diagnostics
 
@@ -633,6 +641,7 @@ internal/build   the bundler
 internal/object  runtime values, tasks, cancellation, selection, and modules
 internal/runtime value semantics, standard library, and scheduler policies
 internal/interp  the tree-walking interpreter
+internal/compare engine result comparison and scheduler seeding
 internal/code    opcodes and the instruction stream
 internal/compiler  bytecode compiler
 internal/vm      stack-based virtual machine
@@ -647,8 +656,9 @@ The runtime is the single source of truth for both engines.
 A struct type, its methods, and its field access live in one place.
 Channels and tasks live in the object and runtime packages.
 Adding a feature means updating the runtime, then both engines stay in step.
-The CLI creates one scheduler session for the selected engine.
-A recording session writes actions. A replay session validates actions.
+The CLI creates one scheduler session for `run` and `vm`.
+The comparison command records interpreter actions and replays them on the VM.
+Recording sessions write actions. Replay sessions validate actions.
 Child tasks share the session.
 
 ## Test status
@@ -670,6 +680,7 @@ CI checks formatting, module files, vet, builds, tests, and race safety.
 | `internal/vm` | Execution, closures, structs, and runtime errors. |
 | `internal/diag` | Diagnostic rendering. |
 | `internal/object` | Channels, tasks, cancellation, selection, and shared runtime values. |
+| `internal/compare` | Engine output, diagnostic, exit status, and scheduler trace comparison. |
 | `test` | Example goldens, engine parity, channel ownership, cancellation, timeouts, and command line. |
 
 The parity tests run each program on both engines.
@@ -753,6 +764,11 @@ Version 0.16 is complete. It adds the `sprout test` command.
 The command runs every `.spr` file in a project's `tests/` directory.
 `sprout init` creates `tests/smoke.spr` as a starting check.
 See `examples/project/tests/` for module import checks.
+
+Version 0.17 is complete. It adds the `sprout compare` command.
+The command compares output, standard error, diagnostics, and exit status.
+It seeds the VM with interpreter scheduler actions when no trace is supplied.
+The interpreter and VM now report matching source positions for call errors.
 
 See [ROADMAP.md](ROADMAP.md) for milestone IDs, acceptance criteria, and verification commands.
 

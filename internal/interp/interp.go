@@ -121,14 +121,14 @@ func (iv *Interpreter) Exec(file *source.File, prog *ast.Program) (val object.Ob
 	iv.moduleStack = nil
 	iv.moduleExports = nil
 	defer func() {
-		iv.file = prevFile
-		iv.frames = prevFrames
-		iv.moduleStack = prevStack
-		iv.moduleExports = prevExports
 		if r := recover(); r != nil {
 			val = nil
 			rerr = iv.asRunError(r)
 		}
+		iv.file = prevFile
+		iv.frames = prevFrames
+		iv.moduleStack = prevStack
+		iv.moduleExports = prevExports
 	}()
 	val = iv.evalStmts(prog.Stmts, iv.globals)
 	return val, nil
@@ -143,12 +143,12 @@ func (iv *Interpreter) Eval(file *source.File, e ast.Expr) (val object.Object, r
 	iv.file = file
 	iv.frames = nil
 	defer func() {
-		iv.file = prevFile
-		iv.frames = prevFrames
 		if r := recover(); r != nil {
 			val = nil
 			rerr = iv.asRunError(r)
 		}
+		iv.file = prevFile
+		iv.frames = prevFrames
 	}()
 	val = iv.evalExpr(e, iv.globals)
 	return val, nil

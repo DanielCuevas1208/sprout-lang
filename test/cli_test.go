@@ -78,7 +78,7 @@ func TestVersion(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("version exit code %d", code)
 	}
-	if !strings.Contains(out, "0.16.0") {
+	if !strings.Contains(out, "0.17.0") {
 		t.Errorf("version output: %q", out)
 	}
 }
@@ -100,6 +100,45 @@ func TestRunVM(t *testing.T) {
 	}
 	if !strings.Contains(out, "fizzbuzz") {
 		t.Errorf("output: %q", out)
+	}
+}
+
+func TestCompareCommandCoversOutputDiagnosticsAndSchedulerTrace(t *testing.T) {
+	compareOut, compareErr, code := runCLI(t, "", "compare", filepath.Join("..", "examples", "hello.spr"))
+	if code != 0 {
+		t.Fatalf("compare success exit code %d: %s", code, compareErr)
+	}
+	if compareOut != "engines agree: output, diagnostics, and exit status match\n" {
+		t.Fatalf("compare success output = %q", compareOut)
+	}
+
+	runtimePath := filepath.Join(t.TempDir(), "runtime-error.spr")
+	if err := os.WriteFile(runtimePath, []byte("assert(false, \"expected\")\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	compareOut, compareErr, code = runCLI(t, "", "compare", runtimePath)
+	if code != 0 {
+		t.Fatalf("compare runtime error exit code %d: %s", code, compareErr)
+	}
+	if compareOut != "engines agree: output, diagnostics, and exit status match\n" {
+		t.Fatalf("compare runtime output = %q", compareOut)
+	}
+
+	tracePath := filepath.Join(t.TempDir(), "scheduler-trace.json")
+	example := filepath.Join("..", "examples", "scheduler_replay.spr")
+	_, compareErr, code = runCLI(t, "", "compare", "-scheduler-trace", "record:"+tracePath, example)
+	if code != 0 {
+		t.Fatalf("compare trace record exit code %d: %s", code, compareErr)
+	}
+	if _, err := os.Stat(tracePath); err != nil {
+		t.Fatalf("compare trace was not written: %v", err)
+	}
+	compareOut, compareErr, code = runCLI(t, "", "compare", "-scheduler-trace", "replay:"+tracePath, example)
+	if code != 0 {
+		t.Fatalf("compare trace replay exit code %d: %s", code, compareErr)
+	}
+	if compareOut != "engines agree: output, diagnostics, and exit status match\n" {
+		t.Fatalf("compare trace output = %q", compareOut)
 	}
 }
 

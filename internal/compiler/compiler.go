@@ -620,7 +620,7 @@ func (c *Compiler) compileExpr(e ast.Expr) {
 		for _, a := range n.Args {
 			c.compileExpr(a)
 		}
-		c.b().AddByte(code.OpCall, byte(len(n.Args)), n.Lparen)
+		c.b().AddByte(code.OpCall, byte(len(n.Args)), n.Pos())
 
 	case *ast.IndexExpr:
 		c.compileExpr(n.X)
